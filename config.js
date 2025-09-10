@@ -2,28 +2,33 @@ module.exports = {
   secretKey: 'THISISMYSECURETOKEN',
   host: 'https://$RAILWAY_PUBLIC_DOMAIN',
   port: process.env.PORT || 21465,
-  deviceName: 'WppConnect-Monitor', // Nome diferente para identificar
+  deviceName: 'WppConnect-PassiveTest', // Nome diferente para identificar
   poweredBy: 'WPPConnect-Server',
   startAllSession: true,
   tokenStoreType: 'file',
   maxListeners: 15,
   customUserDataDir: './userDataDir/',
   
-  // WEBHOOK - Configurado para Google Sheets
+  // CONFIGURAÇÕES CRÍTICAS PARA MODO PASSIVO
+  multiDevice: true,              // ✅ NOVO: Habilita multi-dispositivo
+  takeoverOnConflict: false,      // ✅ NOVO: NÃO assume controle em conflitos
+  takeoverTimeoutMs: 0,           // ✅ NOVO: Desabilita timeout de takeover
+  
+  // WEBHOOK - Modo Passivo com Captura Mínima
   webhook: {
     url: 'https://script.google.com/macros/s/AKfycbyDvxwkBiwPihYq9bdDlZIegaWpSf-6DDLoY2fznml-vz-9di2rP4j1QZSCl64zwXw9UQ/exec',
     autoDownload: false,        // NÃO baixa mídia automaticamente
     uploadS3: false,
-    readMessage: false,          // ❌ NÃO marca mensagens como lidas
-    allUnreadOnStart: false,     // NÃO processa mensagens antigas
-    listenAcks: false,           // NÃO monitora confirmações de leitura
-    onPresenceChanged: false,    // NÃO monitora status online
+    readMessage: false,         // ❌ CRÍTICO: NÃO marca mensagens como lidas
+    allUnreadOnStart: false,    // NÃO processa mensagens antigas
+    listenAcks: true,           // ✅ ATIVADO: Monitora mensagens (sem marcar como lidas)
+    onPresenceChanged: false,   // NÃO monitora status online
     onParticipantsChanged: false,
-    onReactionMessage: false,    // NÃO monitora reações
+    onReactionMessage: false,   // NÃO monitora reações
     onPollResponse: false,
     onRevokedMessage: false,
     onLabelUpdated: false,
-    onSelfMessage: false,        // NÃO monitora próprias mensagens
+    onSelfMessage: true,        // ✅ ATIVADO: Monitora próprias mensagens enviadas
     ignore: ['status@broadcast'],
   },
   
@@ -52,7 +57,7 @@ module.exports = {
     logger: ['console'],
   },
   
-  // OPÇÕES DE CRIAÇÂO - Modo stealth
+  // OPÇÕES DE CRIAÇÃO - Modo stealth com configurações passivas
   createOptions: {
     browserArgs: [
       '--disable-web-security',
@@ -67,8 +72,22 @@ module.exports = {
       '--silent',  // Modo silencioso
       '--disable-notifications', // Sem notificações
       '--disable-logging', // Menos logs
+      // NOVOS ARGS PARA MODO PASSIVO
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-background-networking',
+      '--disable-default-apps',
+      '--disable-extensions',
+      '--disable-sync',
+      '--disable-translate',
+      '--mute-audio',
+      '--metrics-recording-only'
     ],
     headless: true,
+    devtools: false,
+    useChrome: true,
+    debug: false,
     
     // CONFIGURAÇÕES IMPORTANTES PARA NÃO INTERFERIR
     autoClose: 0, // Não fecha automaticamente
@@ -76,9 +95,14 @@ module.exports = {
     disableSpins: true, // Desabilita animações
     disableWelcome: true, // Sem mensagem de boas vindas
     
+    // ISOLAMENTO DE SESSÃO
+    folderNameToken: './tokens/passive-testing',
+    createPathFileToken: true,
+    
     // CRÍTICO: Configurações do Puppeteer para modo observador
     puppeteerOptions: {
-      userDataDir: './userDataDir/',
+      userDataDir: './userData/passive-testing/',
+      headless: true,
       args: [
         '--disable-setuid-sandbox',
         '--no-sandbox',
@@ -87,8 +111,11 @@ module.exports = {
         '--no-first-run',
         '--no-zygote',
         '--single-process',
-        '--disable-gpu'
-      ]
+        '--disable-gpu',
+        '--disable-features=VizDisplayCompositor'
+      ],
+      defaultViewport: null,
+      ignoreHTTPSErrors: true
     },
     
     // IMPORTANTE: Não interferir com mensagens
@@ -100,6 +127,14 @@ module.exports = {
       sendReadStatus: false, // ❌ NUNCA marca como lido
       syncUnreadMessages: false, // NÃO sincroniza não lidas
       markMessagesRead: false, // ❌ NUNCA marca mensagens
+    },
+    
+    // Handler de conflitos
+    statusFind: (status, session) => {
+      if (status === 'CONFLICT') {
+        console.log('Conflito detectado - mantendo modo passivo');
+        return; // Não tenta resolver conflitos
+      }
     }
   }
 };
